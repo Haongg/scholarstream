@@ -10,6 +10,18 @@ test-paths: ["tests"]
 flags:
   send_anonymous_usage_stats: false
 
+vars:
+  # Work types counted as research output in trend marts. software / dataset / other are
+  # excluded: bulk uploads (e.g. Zenodo, 2026-11-15) land there and swamp single topics.
+  # software-paper / data-paper are journal papers describing software or data (peer
+  # reviewed, with an abstract), unlike the software / dataset artifacts themselves.
+  trend_work_types:
+    ['article', 'preprint', 'conference-paper', 'review', 'book-chapter', 'book',
+     'dissertation', 'software-paper', 'data-paper']
+  # Trend marts keep only topics OpenAlex currently files under this field (Computer
+  # Science). Must match the field ingestion filters on (primary_topic.field.id).
+  scope_field_id: '17'
+
 models:
   scholarstream:
     # Staging reads silver straight from the lake and is inlined into the gold models, so

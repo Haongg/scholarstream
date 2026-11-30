@@ -4,7 +4,7 @@ An end-to-end data platform that ingests research papers from [OpenAlex](https:/
 
 > **Focus:** This is primarily a **data engineering** project. The ML component exists to demonstrate how a data platform serves a continuously-learning model in production-like conditions.
 
-> **Status:** Early stage. Working locally: incremental ingestion into bronze, bronze → silver, the quality gate, Airflow DAGs chaining them, and the dbt gold star schema with its tests, built by Airflow after the quality gate. ML, API, dashboard and AWS infrastructure are planned.
+> **Status:** Early stage. Working locally: incremental ingestion into bronze, bronze → silver, the quality gate, Airflow DAGs chaining them, and the dbt gold star schema and weekly topic-trends mart with their tests, built by Airflow after the quality gate. ML, API, dashboard and AWS infrastructure are planned.
 
 ---
 
@@ -57,6 +57,7 @@ All stages are orchestrated by **Apache Airflow**.
 - Pulls works from the OpenAlex API, filtered by field and publication date, using cursor-based pagination
 - Stores a **watermark** (last successful load date) in Postgres so each run continues where the last one stopped
 - **Late-arriving data:** OpenAlex keeps adding works to a publication day for weeks, and filtering by index date (`from_created_date`) needs a paid plan. So every daily run re-fetches the last 7 days, and a weekly `refresh_openalex` DAG re-fetches days 8–60 back (about 6% of works arrived or changed after the 7-day window, measured on Oct–Nov 2026)
+- **Scope follows OpenAlex's current classification:** a work is in scope if its primary topic is in Computer Science (field 17) *at fetch time*, and every re-fetch replaces the day. When OpenAlex moves a topic to another field, its works drop out of each day as that day is re-fetched. For example, T10682 "Quantum Computing Algorithms and Architecture" moved to Physics and Astronomy around 2026-11-22, and the next weekly refresh removed it from 09-30 to 11-21. Days older than the 60-day refresh window are never re-fetched, so they keep the old classification: 2026-09-23..09-29 still hold 459 works with T10682 as primary topic
 - **Idempotent:** re-running the same date range produces no duplicates
 - Supports **backfill** for arbitrary historical date ranges
 
@@ -85,7 +86,12 @@ dbt + DuckDB builds a star schema as Parquet in the `gold` bucket, reading **onl
 
 dbt tests check keys, relationships from each fact to its dimensions, the fact grains, exactly one primary topic and one first author per work, that no unchecked day reaches gold, and that every checked day has all silver tables (a day written before a table existed fails the build rather than going missing).
 
-Planned: marts such as weekly topic trends.
+**Weekly topic trends** (`mart_topic_trends`): one row per (topic, ISO week), answering which share of a week's works each topic holds and whether that share is rising or falling.
+- Counts primary topics only, and only topics OpenAlex currently files under Computer Science, so a topic moved elsewhere leaves every week instead of looking like a decline
+- `works` counts research outputs (articles, preprints, conference papers, books and the like; dbt var `trend_work_types`), because bulk uploads of software or datasets can swamp a single topic; `works_all_types` keeps the unfiltered count
+- `share`, `share_prev_week` and `share_change_pp` are the trend columns; weekly totals swing too much for raw counts to be compared
+- Weeks without works are rows with 0, and `is_complete_week` marks weeks with all 7 days in gold
+- `hierarchy_changed` flags topics that OpenAlex has moved between subfields
 
 ### 5. Pipeline monitoring
 Every DAG records what it did in two Postgres tables, next to the watermark:
@@ -198,6 +204,9 @@ Results will be reported here as the pipeline matures. The project is measured o
 - Topic labels come from OpenAlex's own automated classifier, not human annotation, so the model learns to approximate another model's labeling
 - Each work has at most three topics, so labels are incomplete by nature
 - Incremental tasks are simulated by splitting a fixed topic taxonomy, rather than topics genuinely emerging over time
+- The topic taxonomy itself changes: a topic OpenAlex moves out of Computer Science leaves the data, so a class the model has already learned can stop receiving examples. How the classifier handles a removed class is not decided yet
+- `dim_topics` keeps the latest hierarchy seen in checked silver. A topic that no ingested work mentions any more, not even as a secondary topic, keeps the last hierarchy seen, which may be out of date
+- Rolling the trends mart up by subfield is not point-in-time: a topic moved between subfields takes its whole history with it (see `hierarchy_changed`). Keeping the hierarchy history (SCD type 2) is not built
 
 ## Acknowledgments
 
