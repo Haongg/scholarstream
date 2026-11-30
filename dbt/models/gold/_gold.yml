@@ -49,10 +49,18 @@ models:
         data_tests: [not_null]
 
   - name: dim_date
-    description: Calendar from the first to the last publication date in gold.
+    description: Calendar from the first to the last publication date in gold, with ISO weeks.
     columns:
       - name: date_day
         data_tests: [unique, not_null]
+      - name: week_start
+        description: Monday of the day's ISO week; the key weekly models group by.
+        data_tests: [not_null]
+      - name: iso_year
+        description: Year the ISO week belongs to; differs from year around New Year.
+        data_tests: [not_null]
+      - name: iso_week
+        data_tests: [not_null]
 
   - name: fact_work_authors
     description: One row per author slot of a work (work_id, author_order), in byline order.
