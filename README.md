@@ -57,6 +57,7 @@ All stages are orchestrated by **Apache Airflow**.
 - Pulls works from the OpenAlex API, filtered by field and publication date, using cursor-based pagination
 - Stores a **watermark** (last successful load date) in Postgres so each run continues where the last one stopped
 - **Late-arriving data:** OpenAlex keeps adding works to a publication day for weeks, and filtering by index date (`from_created_date`) needs a paid plan. So every daily run re-fetches the last 7 days, and a weekly `refresh_openalex` DAG re-fetches days 8–60 back (about 6% of works arrived or changed after the 7-day window, measured on Oct–Nov 2026)
+- **Scope follows OpenAlex's current classification:** a work is in scope if its primary topic is in Computer Science (field 17) *at fetch time*, and every re-fetch replaces the day. When OpenAlex moves a topic to another field, its works drop out of each day as that day is re-fetched. For example, T10682 "Quantum Computing Algorithms and Architecture" moved to Physics and Astronomy around 2026-11-22, and the next weekly refresh removed it from 09-30 to 11-21. Days older than the 60-day refresh window are never re-fetched, so they keep the old classification: 2026-09-23..09-29 still hold 459 works with T10682 as primary topic
 - **Idempotent:** re-running the same date range produces no duplicates
 - Supports **backfill** for arbitrary historical date ranges
 
@@ -198,6 +199,8 @@ Results will be reported here as the pipeline matures. The project is measured o
 - Topic labels come from OpenAlex's own automated classifier, not human annotation, so the model learns to approximate another model's labeling
 - Each work has at most three topics, so labels are incomplete by nature
 - Incremental tasks are simulated by splitting a fixed topic taxonomy, rather than topics genuinely emerging over time
+- The topic taxonomy itself changes: a topic OpenAlex moves out of Computer Science leaves the data, so a class the model has already learned can stop receiving examples. How the classifier handles a removed class is not decided yet
+- `dim_topics` keeps the latest hierarchy seen in checked silver. A topic that no ingested work mentions any more, not even as a secondary topic, keeps the last hierarchy seen, which may be out of date
 
 ## Acknowledgments
 
