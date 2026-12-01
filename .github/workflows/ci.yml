@@ -89,3 +89,30 @@ jobs:
 
       - name: Test (DAGs + pipeline under Airflow's pins)
         run: python -m pytest
+
+  # Builds gold with the real dbt project from a small sample silver lake on local disk, and
+  # checks the numbers. dbt has its own venv: its pins would clash with requirements.txt.
+  dbt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dbt.txt
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          python -m venv "$RUNNER_TEMP/dbt"
+          "$RUNNER_TEMP/dbt/bin/pip" install -r requirements-dbt.txt
+
+      - name: dbt build on sample silver
+        env:
+          DBT_BIN: ${{ runner.temp }}/dbt/bin/dbt
+          REQUIRE_DBT: "1"  # fail, not skip, if dbt is missing
+        run: python -m pytest tests/test_dbt_gold.py

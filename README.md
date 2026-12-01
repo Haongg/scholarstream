@@ -84,7 +84,7 @@ dbt + DuckDB builds a star schema as Parquet in the `gold` bucket, reading **onl
 - `fact_authorship_institutions`: bridge from an author slot to each of its institutions (a slot may have several, or none)
 - `dim_works` (one row per work, with `has_abstract`), `dim_topics` (subfield → field → domain), `dim_authors` (name, ORCID), `dim_institutions` (name, ROR, country, type), `dim_date`
 
-dbt tests check keys, relationships from each fact to its dimensions, the fact grains, exactly one primary topic and one first author per work, that no unchecked day reaches gold, and that every checked day has all silver tables (a day written before a table existed fails the build rather than going missing).
+dbt tests check keys, relationships from each fact to its dimensions, the fact grains, exactly one primary topic and one first author per work, that no unchecked day reaches gold, and that every checked day has all silver tables (a day written before a table existed fails the build rather than going missing). For the trends mart they also check its grain, that every topic has every week, that it holds only in-scope topics, that a week's shares add up to 1, and that its counts match a recount from `dim_works`.
 
 **Weekly topic trends** (`mart_topic_trends`): one row per (topic, ISO week), answering which share of a week's works each topic holds and whether that share is rising or falling.
 - Counts primary topics only, and only topics OpenAlex currently files under Computer Science, so a topic moved elsewhere leaves every week instead of looking like a decline
@@ -175,6 +175,8 @@ cd dbt
 .venv/bin/python -m pytest
 .venv/bin/ruff check .
 ```
+
+`tests/test_dbt_gold.py` runs the dbt project on a small sample silver lake on local disk and checks the resulting numbers. It uses dbt from `.venv-dbt` and is skipped without it; CI runs it in its own `dbt` job.
 
 ## Evaluation
 
