@@ -176,6 +176,8 @@ cd dbt
 .venv/bin/ruff check .
 ```
 
+`tests/test_dbt_gold.py` runs the dbt project on a small sample silver lake on local disk and checks the resulting numbers. It uses dbt from `.venv-dbt` and is skipped without it; CI runs it in its own `dbt` job.
+
 ## Evaluation
 
 Results will be reported here as the pipeline matures. The project is measured on two fronts:

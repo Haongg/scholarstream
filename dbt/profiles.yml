@@ -1,6 +1,6 @@
 # Everything comes from the environment (dbt does not read .env; see the README / CLAUDE.md
-# for how to export it). SILVER_ROOT / GOLD_ROOT default to the MinIO buckets; tests point
-# them at local folders.
+# for how to export it). SILVER_ROOT / GOLD_ROOT default to the MinIO buckets;
+# tests/test_dbt_gold.py points them at local folders.
 scholarstream:
   target: local
   outputs:
