@@ -1,5 +1,8 @@
 """Silver -> gold with dbt. Triggered by SILVER_WORKS; emits GOLD.
 
+First record_topic_history appends the checked days' topic hierarchies to the history file in
+silver (transform/topic_history.py), which dim_topic_history is built from.
+
 `dbt build` rebuilds every gold table in full from the silver days marked _QUALITY_OK, then
 runs the dbt tests. So the event's list of days is not needed: a full rebuild is idempotent,
 and it also picks up days marked by a run whose event was folded into this one.
@@ -38,6 +41,13 @@ log = logging.getLogger(__name__)
     doc_md=__doc__,
 )
 def silver_to_gold():
+    @task
+    def record_topic_history() -> None:
+        from ingestion.bronze_writer import s3_client
+        from transform.topic_history import record
+
+        record(s3_client())
+
     @task.bash(
         outlets=[GOLD],
         env={
@@ -67,7 +77,7 @@ def silver_to_gold():
             return
         record_days(get_current_context(), "gold", [DayMetric(d, n, "built") for d, n in sorted(counts.items())])
 
-    dbt_build() >> gold_metrics()
+    record_topic_history() >> dbt_build() >> gold_metrics()
 
 
 silver_to_gold()

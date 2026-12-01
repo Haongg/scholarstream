@@ -124,7 +124,7 @@ models:
       were ever a primary topic; weeks without works are 0. Counts are primary topics only.
       Compare shares rather than counts across weeks. Some topics have only a handful of
       works a week, so filter on works before ranking by share or share change. Rolling up
-      by subfield is not point-in-time: see hierarchy_changed.
+      by subfield (mart_subfield_trends) is not point-in-time: see hierarchy_changed.
     columns:
       - name: topic_id
         data_tests:
@@ -155,4 +155,73 @@ models:
         description: First week with works > 0; null if the topic only has excluded types.
       - name: hierarchy_changed
         description: The topic has had more than one (subfield, field) across checked days.
+        data_tests: [not_null]
+
+  - name: mart_subfield_trends
+    description: >
+      One row per (subfield, ISO week): mart_topic_trends rolled up by subfield, with the
+      same scope, work type filter and weeks. The current hierarchy applies to all history.
+    columns:
+      - name: subfield_id
+        data_tests: [not_null]
+      - name: week_start
+        data_tests: [not_null]
+      - name: subfield_name
+        data_tests: [not_null]
+      - name: works
+        data_tests: [not_null]
+      - name: works_all_types
+        data_tests: [not_null]
+      - name: week_works
+        data_tests: [not_null]
+      - name: share
+        description: works / week_works; null if the week has no works.
+      - name: has_reclassified_topics
+        description: >
+          A topic moved into or out of this subfield across checked days, so its history is
+          restated under the current hierarchy.
+        data_tests: [not_null]
+
+  - name: mart_topic_countries
+    description: >
+      One row per (topic, ISO week, country) with works. Country is that of the authors'
+      institutions; works without one (about a third) are not attributed, so read shares
+      together with topic_week_works_with_country. Sum works_fractional (not shares) to
+      aggregate over weeks.
+    columns:
+      - name: topic_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_topics'), field: topic_id}}
+      - name: week_start
+        data_tests: [not_null]
+      - name: country_code
+        data_tests: [not_null]
+      - name: works
+        description: Works with at least one institution in the country.
+        data_tests: [not_null]
+      - name: works_fractional
+        description: Each work split equally over its countries.
+        data_tests: [not_null]
+      - name: topic_week_works
+        data_tests: [not_null]
+      - name: topic_week_works_with_country
+        data_tests: [not_null]
+
+  - name: dim_topic_history
+    description: >
+      One row per period a topic was seen under one (subfield, field), by fetch time. A topic
+      may be absent from dim_topics if no work in gold mentions it any more.
+    columns:
+      - name: topic_id
+        data_tests: [not_null]
+      - name: version
+        data_tests: [not_null]
+      - name: subfield_id
+        data_tests: [not_null]
+      - name: field_id
+        data_tests: [not_null]
+      - name: valid_from
+        data_tests: [not_null]
+      - name: is_current
         data_tests: [not_null]

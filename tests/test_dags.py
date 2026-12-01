@@ -101,6 +101,12 @@ def test_gold_is_triggered_only_by_checked_silver_and_emits_gold(dagbag):
     assert uris(dag.get_task("dbt_build").outlets) == {"s3://gold/"}
 
 
+def test_topic_history_is_recorded_before_the_build(dagbag):
+    dag = dagbag.dags["silver_to_gold"]
+    assert dag.get_task("dbt_build").upstream_task_ids == {"record_topic_history"}
+    assert dag.get_task("record_topic_history").outlets == []
+
+
 def test_gold_metrics_run_after_the_build_and_announce_nothing(dagbag):
     dag = dagbag.dags["silver_to_gold"]
     metrics = dag.get_task("gold_metrics")

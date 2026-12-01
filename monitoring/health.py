@@ -16,8 +16,9 @@ results instead (gold, the run log, the silver markers), so they catch that too:
     API budget         the budget did not run out in the last 2 ingest/refresh runs in a row
 
 Limitation: the checks run inside the same Airflow, so while the whole stack is down they do
-not run either; they report the gap on the first run after it comes back. An outside
-heartbeat (dead man's switch) is needed to alert during an outage; planned with the cloud move.
+not run either; they report the gap on the first run after it comes back. To alert during an
+outage the DAG sends an outside heartbeat when every check passes (monitoring/heartbeat.py,
+off unless HEARTBEAT_URL is set).
 
 Exit code 0 if every check passes, 1 otherwise (the DAG task then fails and alerts).
 """
