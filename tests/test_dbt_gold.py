@@ -40,6 +40,14 @@ def stable_topic():  # T2
     return raw_topic("T2", 0.8)
 
 
+def ai_topic():  # T3: stays in the subfield T1 moves out of
+    return raw_topic("T3", 0.8, subfield=AI)
+
+
+def vision_topic():  # T4: shares T2's subfield
+    return raw_topic("T4", 0.8)
+
+
 def out_of_scope_topic():  # T9: filed under Physics
     return raw_topic("T9", 0.9, subfield=("3107", "Atomic Physics"), field=("31", "Physics and Astronomy"))
 
@@ -76,6 +84,8 @@ def sample_works() -> dict[date, list[dict]]:
     days[wednesday] = [
         work(21, wednesday, moved_topic(HARDWARE), work_type="preprint"),
         work(22, wednesday, stable_topic()),
+        work(23, wednesday, ai_topic()),
+        work(24, wednesday, vision_topic()),
     ]
     return days
 
@@ -135,7 +145,7 @@ def test_unchecked_day_stays_out_of_gold(gold):
     works = read(gold, "dim_works")
 
     assert "W99" not in works["work_id"].to_list()
-    assert works.height == 15
+    assert works.height == 17
 
 
 def test_author_slot_without_id_is_kept(gold):
@@ -147,8 +157,8 @@ def test_author_slot_without_id_is_kept(gold):
 def test_mart_keeps_only_in_scope_topics_and_is_dense(gold):
     mart = read(gold, "mart_topic_trends")
 
-    assert sorted(mart["topic_id"].unique().to_list()) == ["T1", "T2"]  # not T9 (Physics)
-    assert mart.height == 2 * 3
+    assert sorted(mart["topic_id"].unique().to_list()) == ["T1", "T2", "T3", "T4"]  # not T9 (Physics)
+    assert mart.height == 4 * 3
     assert column(trend(gold, "T1"), "week_start") == [WEEK_1, WEEK_2, WEEK_3]
 
 
@@ -157,17 +167,17 @@ def test_mart_counts_only_research_types(gold):
 
     assert column(stable, "works") == [2, 7, 1]
     assert column(stable, "works_all_types") == [3, 7, 1]  # week 1 has one software work
-    assert column(stable, "week_works") == [3, 7, 3]
+    assert column(stable, "week_works") == [3, 7, 5]
 
 
 def test_mart_shares_and_changes(gold):
     moved = trend(gold, "T1")
 
     assert column(moved, "works") == [1, 0, 2]
-    assert column(moved, "share") == pytest.approx([1 / 3, 0, 2 / 3])
+    assert column(moved, "share") == pytest.approx([1 / 3, 0, 2 / 5])
     assert moved[0]["share_prev_week"] is None and moved[0]["share_change_pp"] is None
     assert column(moved[1:], "share_prev_week") == pytest.approx([1 / 3, 0])
-    assert column(moved[1:], "share_change_pp") == pytest.approx([-100 / 3, 200 / 3])
+    assert column(moved[1:], "share_change_pp") == pytest.approx([-100 / 3, 40])
 
 
 def test_mart_flags(gold):
@@ -180,3 +190,34 @@ def test_mart_flags(gold):
     assert column(stable, "hierarchy_changed") == [False] * 3
     # The newest hierarchy applies to the whole history.
     assert column(moved, "subfield_name") == ["Hardware and Architecture"] * 3
+
+
+def subfield_trend(gold: Path, subfield_id: str) -> list[dict]:
+    mart = read(gold, "mart_subfield_trends")
+    return mart.filter(pl.col("subfield_id") == subfield_id).sort("week_start").to_dicts()
+
+
+def test_subfield_mart_rolls_up_under_the_current_hierarchy(gold):
+    mart = read(gold, "mart_subfield_trends")
+    ai, vision, hardware = (subfield_trend(gold, i) for i in ("1702", "1707", "1708"))
+
+    assert sorted(mart["subfield_id"].unique().to_list()) == ["1702", "1707", "1708"]
+    assert mart.height == 3 * 3
+    assert column(vision, "works") == [2, 7, 2]  # T2 + T4
+    assert column(vision, "works_all_types") == [3, 7, 2]
+    # T1 was filed under AI in week 1; the whole history follows it to Hardware.
+    assert column(hardware, "works") == [1, 0, 2]
+    assert column(ai, "works") == [0, 0, 1]
+
+
+def test_subfield_mart_shares_and_flags(gold):
+    ai, vision, hardware = (subfield_trend(gold, i) for i in ("1702", "1707", "1708"))
+
+    assert column(vision, "share") == pytest.approx([2 / 3, 1, 2 / 5])
+    assert column(vision[1:], "share_change_pp") == pytest.approx([100 / 3, -60])
+    assert vision[0]["share_change_pp"] is None
+    assert column(vision, "is_complete_week") == [False, True, False]
+    # Both ends of the move are flagged: the subfield that lost T1 and the one that gained it.
+    assert column(ai, "has_reclassified_topics") == [True] * 3
+    assert column(hardware, "has_reclassified_topics") == [True] * 3
+    assert column(vision, "has_reclassified_topics") == [False] * 3
