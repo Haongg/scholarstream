@@ -4,6 +4,8 @@ Runs at 06:00 UTC, well after the 00:15 ingest chain has finished. It looks at r
 (gold, the run log, the silver markers), not at task states, so it also catches a pipeline
 that stopped without failing. Any problem fails the task, and its failure callback logs an
 ALERT like any other failed task. No retries: a stale gold day does not heal in 10 minutes.
+When every check passes it also sends the outside heartbeat (monitoring/heartbeat.py), which
+covers the case this DAG cannot: the whole stack being down.
 
 Trigger manually with param as_of (YYYY-MM-DD) to judge as if it were 06:00 UTC that day,
 e.g. to check that a gap of a few days would be caught.
@@ -34,11 +36,14 @@ def pipeline_health():
     @task
     def check() -> None:
         from monitoring.health import as_of_moment, health, summary
+        from monitoring.heartbeat import ping
 
         as_of = get_current_context()["params"].get("as_of")
         results = health(as_of_moment(date.fromisoformat(as_of) if as_of else None))
         if any(results.values()):
             raise AirflowFailException(f"Pipeline unhealthy: {summary(results)}")
+        if not as_of:  # a pretend date says nothing about the pipeline now
+            ping()
 
     check()
 
