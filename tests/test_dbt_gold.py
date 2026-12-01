@@ -66,13 +66,19 @@ def sample_works() -> dict[date, list[dict]]:
     tuesday = WEEK_1 + timedelta(days=1)
     # The second slot has no author id.
     two_slots = [raw_authorship("A1", "first", [raw_institution()]), raw_authorship(None, "last", name="Unresolved")]
+    # W2 has authors in two countries; W4 names no institution at all.
+    vietnam = raw_institution("I2", "FPT University", "VN")
+    two_countries = [raw_authorship("A1", "first", [raw_institution()]), raw_authorship("A2", "last", [vietnam])]
     days = {
         WEEK_1: [
             work(1, WEEK_1, moved_topic(), authorships=two_slots),
-            work(2, WEEK_1, stable_topic()),
+            work(2, WEEK_1, stable_topic(), authorships=two_countries),
             work(3, WEEK_1, stable_topic(), work_type="software"),
         ],
-        tuesday: [work(4, tuesday, stable_topic()), work(5, tuesday, out_of_scope_topic())],
+        tuesday: [
+            work(4, tuesday, stable_topic(), authorships=[raw_authorship("A1", "first")]),
+            work(5, tuesday, out_of_scope_topic()),
+        ],
     }
     # Week 2 is complete (7 days) and has no T1 work at all.
     for offset in range(7):
@@ -221,3 +227,16 @@ def test_subfield_mart_shares_and_flags(gold):
     assert column(ai, "has_reclassified_topics") == [True] * 3
     assert column(hardware, "has_reclassified_topics") == [True] * 3
     assert column(vision, "has_reclassified_topics") == [False] * 3
+
+
+def test_countries_are_counted_whole_and_fractional(gold):
+    mart = read(gold, "mart_topic_countries")
+    week = mart.filter((pl.col("topic_id") == "T2") & (pl.col("week_start") == WEEK_1)).sort("country_code")
+
+    assert week["country_code"].to_list() == ["US", "VN"]
+    assert week["works"].to_list() == [1, 1]  # W2 counts for both; W3 is software
+    assert [float(v) for v in week["works_fractional"]] == pytest.approx([0.5, 0.5])
+    assert week["topic_week_works"].to_list() == [2, 2]  # W2 and W4
+    assert week["topic_week_works_with_country"].to_list() == [1, 1]  # W4 has none
+    assert week["share_of_known"].to_list() == pytest.approx([1, 1])
+    assert [float(v) for v in week["share_fractional"]] == pytest.approx([0.5, 0.5])

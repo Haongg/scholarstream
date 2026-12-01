@@ -181,3 +181,29 @@ models:
           A topic moved into or out of this subfield across checked days, so its history is
           restated under the current hierarchy.
         data_tests: [not_null]
+
+  - name: mart_topic_countries
+    description: >
+      One row per (topic, ISO week, country) with works. Country is that of the authors'
+      institutions; works without one (about a third) are not attributed, so read shares
+      together with topic_week_works_with_country. Sum works_fractional (not shares) to
+      aggregate over weeks.
+    columns:
+      - name: topic_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_topics'), field: topic_id}}
+      - name: week_start
+        data_tests: [not_null]
+      - name: country_code
+        data_tests: [not_null]
+      - name: works
+        description: Works with at least one institution in the country.
+        data_tests: [not_null]
+      - name: works_fractional
+        description: Each work split equally over its countries.
+        data_tests: [not_null]
+      - name: topic_week_works
+        data_tests: [not_null]
+      - name: topic_week_works_with_country
+        data_tests: [not_null]
