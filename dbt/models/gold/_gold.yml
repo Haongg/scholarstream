@@ -122,8 +122,9 @@ models:
     description: >
       One row per (topic, ISO week) for topics currently filed under the scope field that
       were ever a primary topic; weeks without works are 0. Counts are primary topics only.
-      Compare shares rather than counts across weeks. Rolling up by subfield is not
-      point-in-time: see hierarchy_changed.
+      Compare shares rather than counts across weeks. Some topics have only a handful of
+      works a week, so filter on works before ranking by share or share change. Rolling up
+      by subfield is not point-in-time: see hierarchy_changed.
     columns:
       - name: topic_id
         data_tests:
