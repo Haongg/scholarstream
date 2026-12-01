@@ -10,7 +10,7 @@ the project.
 
 import os
 import subprocess
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -20,6 +20,7 @@ from quality.checks import run_checks
 from tests.fixtures import raw_authorship, raw_institution, raw_topic, raw_work
 from transform.run import PARTITION, QUALITY_MARKER
 from transform.silver import SILVER_TABLES, to_tables
+from transform.topic_history import HISTORY_KEY, merge, observations
 
 ROOT = Path(__file__).resolve().parents[1]
 DBT_BIN = Path(os.getenv("DBT_BIN", ROOT / ".venv-dbt" / "bin" / "dbt"))
@@ -96,8 +97,14 @@ def sample_works() -> dict[date, list[dict]]:
     return days
 
 
+def fetched_at(day: date) -> datetime:
+    """As if each day had been loaded 8 days after its publication date."""
+    return datetime.combine(day + timedelta(days=8), time(1), UTC)
+
+
 def write_silver(root: Path) -> None:
     today = datetime.now(UTC).date()
+    history = []
     for day, works in sample_works().items():
         tables = to_tables(works)
         for name in SILVER_TABLES:
@@ -109,6 +116,9 @@ def write_silver(root: Path) -> None:
         problems = {name: found for name, found in run_checks(tables, day, today, {}).items() if found}
         assert not problems, f"sample silver of {day} would not pass the gate: {problems}"
         (root / "works" / f"{PARTITION}{day.isoformat()}" / QUALITY_MARKER).touch()
+        history.append(observations(tables["topics"], fetched_at(day)))
+    (root / HISTORY_KEY).parent.mkdir()
+    merge(history).write_parquet(root / HISTORY_KEY)
 
 
 @pytest.fixture(scope="module")
@@ -240,3 +250,15 @@ def test_countries_are_counted_whole_and_fractional(gold):
     assert week["topic_week_works_with_country"].to_list() == [1, 1]  # W4 has none
     assert week["share_of_known"].to_list() == pytest.approx([1, 1])
     assert [float(v) for v in week["share_fractional"]] == pytest.approx([0.5, 0.5])
+
+
+def test_topic_history_has_one_version_per_hierarchy_period(gold):
+    history = read(gold, "dim_topic_history")
+    moved = history.filter(pl.col("topic_id") == "T1").sort("version").to_dicts()
+
+    assert column(moved, "subfield_id") == ["1702", "1708"]
+    assert column(moved, "is_current") == [False, True]
+    assert moved[0]["valid_from"].date() == fetched_at(WEEK_1).date()
+    assert moved[0]["valid_to"] == moved[1]["valid_from"]
+    assert moved[1]["valid_to"] is None
+    assert history.filter(pl.col("topic_id") == "T2").height == 1

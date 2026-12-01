@@ -207,3 +207,21 @@ models:
         data_tests: [not_null]
       - name: topic_week_works_with_country
         data_tests: [not_null]
+
+  - name: dim_topic_history
+    description: >
+      One row per period a topic was seen under one (subfield, field), by fetch time. A topic
+      may be absent from dim_topics if no work in gold mentions it any more.
+    columns:
+      - name: topic_id
+        data_tests: [not_null]
+      - name: version
+        data_tests: [not_null]
+      - name: subfield_id
+        data_tests: [not_null]
+      - name: field_id
+        data_tests: [not_null]
+      - name: valid_from
+        data_tests: [not_null]
+      - name: is_current
+        data_tests: [not_null]
