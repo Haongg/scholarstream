@@ -4,7 +4,7 @@ An end-to-end data platform that ingests research papers from [OpenAlex](https:/
 
 > **Focus:** This is primarily a **data engineering** project. The ML component exists to demonstrate how a data platform serves a continuously-learning model in production-like conditions.
 
-> **Status:** Early stage. Working locally: incremental ingestion into bronze, bronze → silver, the quality gate, Airflow DAGs chaining them, and the dbt gold star schema and weekly trend marts (topic, subfield, country) and topic hierarchy history with their tests, built by Airflow after the quality gate. ML, API, dashboard and AWS infrastructure are planned.
+> **Status:** Early stage. Working locally: incremental ingestion into bronze, bronze → silver, the quality gate, Airflow DAGs chaining them, the dbt gold star schema and weekly trend marts (topic, subfield, country) and topic hierarchy history with their tests, and a Metabase dashboard over gold Parquet via DuckDB. ML, API and AWS infrastructure are planned.
 
 ---
 
@@ -128,6 +128,7 @@ Shared task callbacks record each outcome. A final failure also logs an `ALERT` 
 ├── dbt/                   # dbt project: staging + gold models, tests
 ├── quality/               # Quality gate between silver and gold (Polars)
 ├── monitoring/            # Run metrics (Postgres), task callbacks, pipeline health checks
+├── dashboard/             # Metabase + DuckDB dashboard spec, SQL queries, setup script
 ├── ml/
 │   ├── embeddings/        # Embedding computation
 │   └── training/          # Incremental training, replay buffer
@@ -161,7 +162,18 @@ docker compose up -d
 Then open:
 - Airflow UI: http://localhost:8080
 - MinIO console: http://localhost:9001
+- Metabase dashboard: http://localhost:3000 (after running `.venv/bin/python -m dashboard.setup`)
 Trigger the `ingest_openalex` DAG to start the pipeline (`refresh_openalex` re-fetches older days every Sunday); `bronze_to_silver` (with the quality gate) runs after it, then `silver_to_gold` (dbt build + tests) once new silver days pass the gate. Unpause `pipeline_health` for the daily health check (new DAGs start paused); `python -m monitoring.health [--as-of YYYY-MM-DD]` runs the same checks from the shell.
+
+### Dashboard (Metabase)
+
+```bash
+.venv/bin/python -m dashboard.setup
+```
+
+Provisions a Metabase admin user, a DuckDB `:memory:` connection using a read-only MinIO user (`GOLD_READER_*`) via Init SQL, and the **ScholarStream: CS topic trends** dashboard (`dashboard/queries/*.sql`). Re-running is idempotent.
+
+Notes: uses the community `motherduckdb/metabase_duckdb_driver` plugin on a Debian JRE image (the official Alpine Metabase image lacks `glibc`); locally, the `GOLD_READER_*` secret is stored in Metabase's Postgres app DB via Init SQL.
 
 ### Build and test gold
 
