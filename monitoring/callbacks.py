@@ -48,9 +48,13 @@ def on_retry(context: Mapping) -> None:
 
 
 def on_failure(context: Mapping) -> None:
+    from monitoring.alerts import notify
+
     error = error_text(context)
     log_url = getattr(context["ti"], "log_url", None)
-    log.error("ALERT %s failed: %s%s", describe(context), error, f" (log: {log_url})" if log_url else "")
+    message = f"ALERT {describe(context)} failed: {error}" + (f" (log: {log_url})" if log_url else "")
+    log.error(message)
+    notify(message)
     _record(context, "failed", error)
 
 
