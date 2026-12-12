@@ -116,3 +116,31 @@ jobs:
           DBT_BIN: ${{ runner.temp }}/dbt/bin/dbt
           REQUIRE_DBT: "1"  # fail, not skip, if dbt is missing
         run: python -m pytest tests/test_dbt_gold.py tests/test_dashboard.py
+
+  # Runs the VIGIL ML and FastAPI serving suite in its own Python 3.12 environment (PyTorch and
+  # adapters wheels target <=3.12), pulling CPU-only PyTorch wheels to keep CI fast.
+  ml:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ml.txt
+
+      - name: Install ML dependencies (CPU)
+        run: >
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu
+          -r requirements-ml.txt
+
+      - name: Test (VIGIL ML + FastAPI)
+        run: >
+          python -m pytest
+          tests/test_ml_embeddings.py
+          tests/test_ml_firewall.py
+          tests/test_ml_learners.py
+          tests/test_ml_certification.py
+          tests/test_ml_lifecycle.py
+          tests/test_api_vigil.py

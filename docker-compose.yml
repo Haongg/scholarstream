@@ -21,9 +21,13 @@ x-airflow-common: &airflow-common
     # Inside the compose network the services are reached by name, not localhost.
     S3_ENDPOINT_URL: http://minio:9000
     POSTGRES_HOST: postgres
+    ML_PYTHON_BIN: /opt/ml/bin/python
+    VIGIL_BUNDLE_DIR: /var/lib/vigil/bundle
+    MLFLOW_TRACKING_URI: http://mlflow:5000
   volumes:
     - .:/opt/airflow/project:ro
     - airflow_logs:/opt/airflow/logs
+    - vigil_bundle:/var/lib/vigil/bundle
   depends_on: &airflow-depends
     postgres:
       condition: service_healthy
@@ -86,7 +90,7 @@ services:
     command:
       - |
         mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
-        mc mb --ignore-existing local/bronze local/silver local/gold &&
+        mc mb --ignore-existing local/bronze local/silver local/gold local/ml-features local/mlflow &&
         cat <<'EOF' >/tmp/gold-reader.json
         {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:ListBucket"],"Resource":["arn:aws:s3:::gold","arn:aws:s3:::gold/*"]}]}
         EOF
@@ -206,7 +210,98 @@ services:
       start_period: 45s
     restart: unless-stopped
 
+  mlflow-db-init:
+    image: postgres:18
+    container_name: scholarstream-mlflow-db-init
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-scholarstream}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'mlflow'" | grep -q 1 || createdb mlflow
+    restart: "no"
+
+  mlflow:
+    build:
+      context: .
+      dockerfile: docker/ml/Dockerfile
+    image: scholarstream-ml:0.1.0
+    container_name: scholarstream-mlflow
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      mlflow-db-init:
+        condition: service_completed_successfully
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      AWS_DEFAULT_REGION: us-east-1
+    command:
+      - mlflow
+      - server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+      - --backend-store-uri
+      - postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/mlflow
+      - --default-artifact-root
+      - s3://mlflow/artifacts
+      - --allowed-hosts
+      - "*"
+    ports:
+      - "5001:5000"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:5000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/ml/Dockerfile
+    image: scholarstream-ml:0.1.0
+    container_name: scholarstream-api
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    environment:
+      VIGIL_BUNDLE_DIR: /var/lib/vigil/bundle
+      S3_ENDPOINT_URL: http://minio:9000
+      POSTGRES_HOST: postgres
+    volumes:
+      - .:/app:ro
+      - vigil_bundle:/var/lib/vigil/bundle
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   minio_data:
   airflow_logs:
+  vigil_bundle:

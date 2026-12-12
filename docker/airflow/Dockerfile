@@ -14,4 +14,16 @@ RUN pip install --no-cache-dir "apache-airflow==${AIRFLOW_VERSION}" -r /tmp/requ
 COPY requirements-dbt.txt /tmp/requirements-dbt.txt
 USER root
 RUN python -m venv /opt/dbt && /opt/dbt/bin/pip install --no-cache-dir -r /tmp/requirements-dbt.txt
+
+# VIGIL ML tasks (PyTorch CPU, Transformers, Adapters, MLflow) run on Python 3.12 in an isolated
+# /opt/ml venv so their wheels and pins stay independent of Airflow's Python 3.14 runtime.
+COPY --from=ghcr.io/astral-sh/uv:0.6 /uv /usr/local/bin/uv
+COPY requirements-ml.txt /tmp/requirements-ml.txt
+ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python
+RUN uv venv --python 3.12 /opt/ml && \
+    uv pip install --python /opt/ml/bin/python --no-cache \
+        --extra-index-url https://download.pytorch.org/whl/cpu \
+        -r /tmp/requirements-ml.txt && \
+    mkdir -p /var/lib/vigil/bundle && \
+    chown -R airflow:0 /var/lib/vigil
 USER airflow

@@ -13,7 +13,11 @@ data/
 .ruff_cache/
 .venv-airflow/
 .venv-dbt/
+.venv-ml/
 dbt/target/
 dbt/logs/
 *.duckdb
 *.duckdb.wal
+.vscode/
+mlruns/
+mlflow.db
