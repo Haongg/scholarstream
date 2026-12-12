@@ -41,6 +41,8 @@ def test_dags_import_cleanly(dagbag):
         "bronze_to_silver",
         "silver_to_gold",
         "pipeline_health",
+        "ml_embed_daily",
+        "ml_vigil_round",
     }
 
 
@@ -112,3 +114,17 @@ def test_gold_metrics_run_after_the_build_and_announce_nothing(dagbag):
     metrics = dag.get_task("gold_metrics")
     assert metrics.upstream_task_ids == {"dbt_build"}
     assert metrics.outlets == []  # GOLD comes from dbt_build alone
+
+
+def test_ml_embed_daily_is_triggered_by_gold_and_emits_ml_embeddings(dagbag):
+    dag = dagbag.dags["ml_embed_daily"]
+    assert {a.uri for a in dag.timetable.asset_condition.objects} == {"s3://gold/"}
+    assert dag.max_active_runs == 1
+    assert uris(dag.get_task("embed_gold_works").outlets) == {"s3://ml-features/embeddings"}
+
+
+def test_ml_vigil_round_runs_weekly_monday_after_refresh_and_gold(dagbag):
+    dag = dagbag.dags["ml_vigil_round"]
+    assert dag.timetable.expression == "0 3 * * 1"
+    assert dag.max_active_runs == 1
+    assert dag.get_task("run_vigil_certification_round").outlets == []
