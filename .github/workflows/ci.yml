@@ -115,4 +115,4 @@ jobs:
         env:
           DBT_BIN: ${{ runner.temp }}/dbt/bin/dbt
           REQUIRE_DBT: "1"  # fail, not skip, if dbt is missing
-        run: python -m pytest tests/test_dbt_gold.py
+        run: python -m pytest tests/test_dbt_gold.py tests/test_dashboard.py
